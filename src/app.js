@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import landlordRoutes from "./routes/landlordRoutes.js";
 import listingRoutes from "./routes/listingRoutes.js";
+import authRoutes from "./routes/authRoutes.js";
 
 const app = express();
 
@@ -14,5 +15,6 @@ app.get("/", (req, res) => {
 
 app.use("/v1/landlords", landlordRoutes);
 app.use("/v1/listings", listingRoutes);
+app.use("/v1/auth", authRoutes);
 
 export default app;
