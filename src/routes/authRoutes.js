@@ -1,5 +1,5 @@
 import express from 'express';
-import { sendOtp, verifyOtp } from '../controllers/otpController.js';
+import { sendOtp, verifyOtp } from '../controllers/otpcontroller.js';
 import { sendOtpLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
