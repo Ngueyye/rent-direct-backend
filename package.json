@@ -28,6 +28,7 @@
     "mongoose": "^9.13.0",
     "multer": "^2.5.0",
     "node-cron": "^4.6.0",
+    "sharp": "^0.35.6",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1"
   },
