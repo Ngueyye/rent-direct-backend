@@ -1,9 +1,9 @@
 import express from "express";
 import cors from "cors";
-import landlordRoutes from "./routes/landlordRoutes.js";
-import listingRoutes from "./routes/listingRoutes.js";
-import viewingRoutes from "./routes/viewingRoutes.js";
-import authRoutes from "./routes/authRoutes.js";
+import landlordRoutes from "./routes/landlordroutes.js";
+import listingRoutes from "./routes/listingroutes.js";
+import viewingRoutes from "./routes/viewingroutes.js";
+import authRoutes from "./routes/authroutes.js";
 
 const app = express();
 
