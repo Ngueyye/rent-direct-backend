@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import Listing, { LISTING_STATUSES } from '../models/listing.js';
-import { notifyUser } from '../utils/notification.js';
+import { notifyUser } from '../utils/notify.js';
 
 const total = (items) => items.reduce((sum, i) => sum + i.amount_ngn, 0);
 const rentOf = (items) => items.find((i) => i.type === 'annual_rent')?.amount_ngn ?? 0;
