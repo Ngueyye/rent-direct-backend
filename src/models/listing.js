@@ -29,6 +29,7 @@ const listingSchema = new mongoose.Schema({
   },
   status: { type: String, enum: LISTING_STATUSES, default: 'pending_moderation' },
   landlord: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  images: [{ url: String }],
 }, { timestamps: true });
 
 export default mongoose.model('Listing', listingSchema);
