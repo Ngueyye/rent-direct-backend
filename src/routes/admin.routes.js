@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAdminKey } from '../middleware/adminkey.js';
-import { listVerifications, decideVerification, decideListing } from '../controllers/admin.controller.js';
+import { listVerifications, decideVerification, decideListing } from '../controllers/admincontroller.js';
 import { listReports, resolveReport } from '../controllers/reportcontroller.js';
 import { getAnalytics } from '../controllers/analytics.controller.js';
 

@@ -1,4 +1,4 @@
-import Notification from '../models/notification.js';
+import Notification from '../models/Notification.js';
 
 export async function notifyUser(
   userId,
