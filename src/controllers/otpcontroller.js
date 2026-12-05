@@ -3,14 +3,15 @@ import jwt from 'jsonwebtoken';
 import Otp from '../models/otp.js';
 import User from '../models/user.js';
 import { ROLES } from '../utils/constants.js';
+import { sendSms } from '../utils/sms.js'; 
 
-async function sendSms(phone, code) {
-  if (process.env.NODE_ENV !== 'production') {
-    console.log(`[DEV SMS OTP] To: ${phone} | Code: ${code}`);
-  } else {
-    console.log(`[SMS OTP] Dispatched verification code to ${phone}`);
-  }
-}
+// async function sendSms(phone, code) {
+//   if (process.env.NODE_ENV !== 'production') {
+//     console.log(`[DEV SMS OTP] To: ${phone} | Code: ${code}`);
+//   } else {
+//     console.log(`[SMS OTP] Dispatched verification code to ${phone}`);
+//   }
+// }
 
 function signToken(user) {
   return jwt.sign(
@@ -58,6 +59,12 @@ export async function sendOtp(req, res) {
       attempts: 0,
       expiresAt,
     });
+
+    // Inside sendOtp after creating/saving the OTP record:
+    await sendSms(
+      phone,
+      `Your RentDirect verification code is ${code}. It expires in 10 minutes.`
+    );
 
     await sendSms(cleanPhone, code);
 
