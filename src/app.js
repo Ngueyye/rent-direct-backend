@@ -1,4 +1,6 @@
 import express from "express";
+import { normalizeAction } from "./middleware/normalizeaction.js";
+import videoUploadRoutes from "./routes/videoupload.routes.js";
 import cors from "cors";
 import swaggerUi from "swagger-ui-express";
 import swaggerSpec from "./swagger.js";
@@ -18,6 +20,7 @@ const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use(normalizeAction);
 app.use("/uploads", express.static("uploads"));
 
 app.get("/", (req, res) => {
@@ -36,6 +39,7 @@ app.use("/v1", reportRoutes);
 app.use("/v1", feedbackRoutes);
 app.use("/v1/admin", adminRoutes);
 app.use("/v1/uploads", uploadRoutes);
+app.use("/v1/uploads", videoUploadRoutes);
 app.use("/v1", bookingActionRoutes);
 app.use((req, res) => {
   res.status(404).json({ status: "error", message: "Route not found" });

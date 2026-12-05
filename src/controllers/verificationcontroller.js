@@ -1,4 +1,22 @@
+import fs from 'fs';
+import mongoose from 'mongoose';
 import Verification from '../models/verification.model.js';
+import { uploadAny } from '../utils/cloudinary.js';
+
+const bufferOf = (f) => f.buffer ?? (f.path ? fs.readFileSync(f.path) : null);
+
+const store = async (file, folder) => {
+  const info = { name: file.originalname, size: file.size };
+  try {
+    const buf = bufferOf(file);
+    if (!buf) return info;
+    const r = await uploadAny(buf, folder, 'auto');
+    return { ...info, url: r.secure_url, public_id: r.public_id };
+  } catch (err) {
+    console.error('Verification file upload failed:', err.message);
+    return info;
+  }
+};
 
 export const submitVerification = async (req, res) => {
   try {
@@ -12,10 +30,16 @@ export const submitVerification = async (req, res) => {
       });
     }
 
+    const landlordId = req.user?._id ?? req.body?.landlord_id;
+    const [gov_id, ownership_proof] = await Promise.all([
+      store(govId, 'rentdirect/kyc'),
+      store(proof, 'rentdirect/kyc'),
+    ]);
+
     const record = await Verification.create({
-      landlord: req.user?._id,
-      gov_id: { name: govId.originalname, size: govId.size },
-      ownership_proof: { name: proof.originalname, size: proof.size },
+      landlord: mongoose.isValidObjectId(landlordId) ? landlordId : undefined,
+      gov_id,
+      ownership_proof,
     });
 
     res.status(201).json({

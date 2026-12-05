@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 
-const fileInfo = { name: String, size: Number };
+const fileInfo = { name: String, size: Number, url: String, public_id: String };
 
 const verificationSchema = new mongoose.Schema({
   landlord: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

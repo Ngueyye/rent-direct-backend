@@ -11,8 +11,17 @@ export const listVerifications = async (req, res) => {
     if (!VERIFICATION_STATUSES.includes(status)) {
       return bad(res, 400, 'status must be pending, approved or rejected');
     }
-    const items = await Verification.find({ status }).sort('createdAt');
-    res.status(200).json({ status: 'success', data: items });
+    const items = await Verification.find({ status }).sort('createdAt').lean();
+    res.status(200).json({
+      status: 'success',
+      data: items.map((v) => ({
+        ...v,
+        verification_id: v._id,
+        landlord_id: v.landlord ?? null,
+        gov_id_url: v.gov_id?.url ?? null,
+        ownership_proof_url: v.ownership_proof?.url ?? null,
+      })),
+    });
   } catch (err) {
     bad(res, 500, err.message);
   }
