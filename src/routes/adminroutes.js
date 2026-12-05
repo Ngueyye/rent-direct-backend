@@ -1,0 +1,17 @@
+import { Router } from 'express';
+import { requireAdminKey } from '../middleware/adminkey.js';
+import { listVerifications, decideVerification, decideListing } from '../controllers/admincontroller.js';
+import { listReports, resolveReport } from '../controllers/reportcontroller.js';
+import { getAnalytics } from '../controllers/analytics.controller.js';
+
+const router = Router();
+router.use(requireAdminKey);
+
+router.get('/verifications', listVerifications);
+router.patch('/verifications/:id', decideVerification);
+router.patch('/listings/:id', decideListing);
+router.get('/reports', listReports);
+router.patch('/reports/:id', resolveReport);
+router.get('/analytics', getAnalytics);
+
+export default router;

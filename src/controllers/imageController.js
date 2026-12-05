@@ -1,16 +1,11 @@
 import sharp from 'sharp';
-import fs from 'fs';
-import path from 'path';
-import crypto from 'crypto';
+import { uploadBuffer } from '../utils/cloudinary.js';
 
 export const uploadListingImages = async (req, res) => {
   try {
     if (!req.files || req.files.length === 0) {
       return res.status(400).json({ status: 'error', message: 'No image uploaded' });
     }
-
-    const folder = path.join('uploads', 'listings');
-    fs.mkdirSync(folder, { recursive: true });
 
     const images = [];
 
@@ -20,13 +15,12 @@ export const uploadListingImages = async (req, res) => {
         .jpeg({ quality: 80 })
         .toBuffer();
 
-      const fileName = crypto.randomUUID() + '.jpg';
-      fs.writeFileSync(path.join(folder, fileName), small);
-      images.push({ url: `/uploads/listings/${fileName}` });
+      const result = await uploadBuffer(small, 'rentdirect/listings');
+      images.push({ url: result.secure_url, public_id: result.public_id });
     }
 
-    return res.status(200).json({ status: 'success', data: { images } });
-  } catch (error) {
-    return res.status(400).json({ status: 'error', message: error.message });
+    res.status(201).json({ status: 'success', data: { images } });
+  } catch (err) {
+    res.status(500).json({ status: 'error', message: err.message });
   }
 };
