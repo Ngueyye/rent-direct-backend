@@ -12,6 +12,7 @@ import reviewRoutes from "./routes/review.routes.js";
 import reportRoutes from "./routes/report.routes.js";
 import feedbackRoutes from "./routes/feedback.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
+import bookingActionRoutes from "./routes/bookingactions.routes.js"
 
 const app = express();
 
@@ -27,7 +28,6 @@ app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 
 app.use("/v1/landlords", landlordRoutes);
 app.use("/v1/listings", listingRoutes);
-app.use("/v1/uploads", uploadRoutes);
 app.use("/v1/messages", messageRoutes);
 app.use("/v1/auth", authRoutes);
 app.use("/v1", viewingRoutes);
@@ -36,7 +36,7 @@ app.use("/v1", reportRoutes);
 app.use("/v1", feedbackRoutes);
 app.use("/v1/admin", adminRoutes);
 app.use("/v1/uploads", uploadRoutes);
-
+app.use("/v1", bookingActionRoutes);
 app.use((req, res) => {
   res.status(404).json({ status: "error", message: "Route not found" });
 });
