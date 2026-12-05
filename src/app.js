@@ -35,6 +35,7 @@ app.use("/v1", reviewRoutes);
 app.use("/v1", reportRoutes);
 app.use("/v1", feedbackRoutes);
 app.use("/v1/admin", adminRoutes);
+app.use("/v1/uploads", uploadRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ status: "error", message: "Route not found" });
