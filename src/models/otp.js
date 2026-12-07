@@ -1,32 +1,26 @@
 import mongoose from 'mongoose';
 
-const otpSchema = new mongoose.Schema(
-  {
-    phone: {
-      type: String,
-      required: true,
-      trim: true,
-      index: true,
-    },
-    code: {
-      type: String,
-      required: true,
-    },
-    attempts: {
-      type: Number,
-      default: 0,
-    },
-    expiresAt: {
-      type: Date,
-      required: true,
-    },
+const otpSchema = new mongoose.Schema({
+  email: {
+    type: String,
+    required: true,
+    lowercase: true,
+    trim: true,
+    index: true,
   },
-  { timestamps: true }
-);
+  otpHash: {
+    type: String,
+    required: true,
+  },
+  attempts: {
+    type: Number,
+    default: 0,
+  },
+  expiresAt: {
+    type: Date,
+    required: true,
+    index: { expires: 0 },
+  },
+}, { timestamps: true });
 
-// MongoDB automatically deletes documents once expiresAt is reached
-otpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-
-const Otp = mongoose.model('Otp', otpSchema);
-
-export default Otp;
+export default mongoose.model('Otp', otpSchema);
