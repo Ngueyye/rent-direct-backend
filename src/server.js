@@ -1,8 +1,8 @@
-
 import dns from 'node:dns';
 
-// Work around Windows DNS SRV resolution issues
+// Work around Windows DNS SRV resolution issues and IPv6 connect timeouts
 dns.setServers(['8.8.8.8', '8.8.4.4']);
+dns.setDefaultResultOrder('ipv4first');
 
 import 'dotenv/config';
 import app from './app.js';

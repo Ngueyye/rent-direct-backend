@@ -1,177 +1,119 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
-import Otp from '../models/otp.js';
-import User from '../models/user.js';
-import { ROLES } from '../utils/constants.js';
-import { sendSms } from '../utils/sms.js'; 
+import Otp from '../models/otp.js'; // adjust filename if yours is otp.js
+import User from '../models/user.js';     // adjust filename if yours is user.model.js
+import { sendOtpEmail } from '../utils/email.js';
 
-// async function sendSms(phone, code) {
-//   if (process.env.NODE_ENV !== 'production') {
-//     console.log(`[DEV SMS OTP] To: ${phone} | Code: ${code}`);
-//   } else {
-//     console.log(`[SMS OTP] Dispatched verification code to ${phone}`);
-//   }
-// }
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function signToken(user) {
-  return jwt.sign(
-    { id: user._id, role: user.role },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-  );
+function hashOtp(otp) {
+  return crypto.createHash('sha256').update(String(otp)).digest('hex');
 }
 
-export async function sendOtp(req, res) {
+export const sendOtp = async (req, res) => {
   try {
-    const { phone } = req.body;
+    const rawEmail = req.body?.email;
+    const email = rawEmail ? String(rawEmail).trim().toLowerCase() : '';
 
-    if (!phone || typeof phone !== 'string' || !phone.trim()) {
+    if (!email || !EMAIL_REGEX.test(email)) {
       return res.status(400).json({
         status: 'error',
-        message: 'Phone number is required',
+        message: 'Please provide a valid email address.',
       });
     }
 
-    const cleanPhone = phone.trim();
-    const now = new Date();
+    const otpCode = String(crypto.randomInt(100000, 999999));
+    const otpHash = hashOtp(otpCode);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
-    // Refuse a new code if one was created less than 30 seconds ago
-    const recentOtp = await Otp.findOne({ phone: cleanPhone }).sort({ createdAt: -1 });
-    if (recentOtp && recentOtp.createdAt) {
-      const secondsSinceLast = (now.getTime() - new Date(recentOtp.createdAt).getTime()) / 1000;
-      if (secondsSinceLast < 30) {
-        return res.status(400).json({
-          status: 'error',
-          message: 'Please wait at least 30 seconds before requesting another OTP',
-        });
-      }
-    }
+    await Otp.deleteMany({ email });
+    await Otp.create({ email, otpHash, expiresAt });
 
-    // Delete old codes for this phone
-    await Otp.deleteMany({ phone: cleanPhone });
-
-    const code = String(crypto.randomInt(100000, 1000000));
-    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000); // 10 minutes
-
-    await Otp.create({
-      phone: cleanPhone,
-      code,
-      attempts: 0,
-      expiresAt,
-    });
-
-    // Inside sendOtp after creating/saving the OTP record:
-    await sendSms(
-      phone,
-      `Your RentDirect verification code is ${code}. It expires in 10 minutes.`
-    );
-
-    await sendSms(cleanPhone, code);
+    const delivery = await sendOtpEmail(email, otpCode);
 
     return res.status(200).json({
       status: 'success',
       data: {
-        message: 'OTP sent successfully',
-        expiresInSeconds: 600,
+        message: 'Verification code sent to email.',
+        email,
+        provider: delivery.provider,
+        expiresInSeconds: 300,
       },
     });
-  } catch (err) {
+  } catch (error) {
+    console.error('sendOtp error:', error);
     return res.status(500).json({
       status: 'error',
-      message: err.message || 'Failed to send OTP',
+      message: error.message || 'Failed to send verification code.',
     });
   }
-}
+};
 
-export async function verifyOtp(req, res) {
+export const verifyOtp = async (req, res) => {
   try {
-    const { phone, code, name, role } = req.body;
+    const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : '';
+    const otp = req.body?.otp ? String(req.body.otp).trim() : '';
 
-    if (!phone || !code) {
+    if (!email || !otp) {
       return res.status(400).json({
         status: 'error',
-        message: 'Phone and code are required',
+        message: 'Email and OTP code are required.',
       });
     }
 
-    const cleanPhone = String(phone).trim();
-    const cleanCode = String(code).trim();
-    const now = new Date();
-
-    const otpDoc = await Otp.findOne({ phone: cleanPhone }).sort({ createdAt: -1 });
-
-    // No code or expired -> 400
-    if (!otpDoc || otpDoc.expiresAt <= now) {
-      if (otpDoc) {
-        await Otp.deleteOne({ _id: otpDoc._id });
-      }
+    const record = await Otp.findOne({ email });
+    if (!record || record.expiresAt < new Date()) {
       return res.status(400).json({
         status: 'error',
-        message: 'OTP is invalid or has expired',
+        message: 'OTP has expired or was not requested.',
       });
     }
 
-    // Wrong code -> increment attempts (delete after 5 attempts) and return 400
-    if (otpDoc.code !== cleanCode) {
-      const nextAttempts = otpDoc.attempts + 1;
-      if (nextAttempts >= 5) {
-        await Otp.deleteOne({ _id: otpDoc._id });
-        return res.status(400).json({
-          status: 'error',
-          message: 'Too many invalid attempts. Please request a new OTP.',
-        });
-      }
-
-      otpDoc.attempts = nextAttempts;
-      await otpDoc.save();
-
-      return res.status(400).json({
+    if (record.attempts >= 5) {
+      await Otp.deleteOne({ _id: record._id });
+      return res.status(429).json({
         status: 'error',
-        message: 'Invalid OTP code',
+        message: 'Too many invalid attempts. Please request a new code.',
       });
     }
 
-    // Right code -> delete OTP
-    await Otp.deleteOne({ _id: otpDoc._id });
-
-    // Public sign-up/login can only assign tenant or landlord (never admin)
-    if (role && ![ROLES.TENANT, ROLES.LANDLORD].includes(role)) {
+    if (hashOtp(otp) !== record.otpHash) {
+      record.attempts += 1;
+      await record.save();
       return res.status(400).json({
         status: 'error',
-        message: 'Role must be either tenant or landlord',
+        message: 'Invalid verification code.',
       });
     }
 
-    let user = await User.findOne({ phone: cleanPhone });
+    await Otp.deleteOne({ _id: record._id });
 
+    let user = await User.findOne({ email });
+    let isNewUser = false;
     if (!user) {
-      user = await User.create({
-        phone: cleanPhone,
-        name: name ? String(name).trim() : undefined,
-        role: role || ROLES.TENANT,
-        isVerified: true,
-      });
-    } else {
-      if (name && !user.name) {
-        user.name = String(name).trim();
-      }
-      user.isVerified = true;
-      await user.save();
+      user = await User.create({ email, isVerified: true });
+      isNewUser = true;
     }
 
-    const token = signToken(user);
+    const token = jwt.sign(
+      { id: user._id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    );
 
     return res.status(200).json({
       status: 'success',
       data: {
         token,
+        isNewUser,
         user,
       },
     });
-  } catch (err) {
+  } catch (error) {
+    console.error('verifyOtp error:', error);
     return res.status(500).json({
       status: 'error',
-      message: err.message || 'Failed to verify OTP',
+      message: 'Failed to verify OTP.',
     });
   }
-}
+};
