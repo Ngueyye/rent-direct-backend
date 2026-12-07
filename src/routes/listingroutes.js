@@ -1,4 +1,5 @@
 import express from 'express';
+import { getAdminQueue, reviewListingTogether } from '../controllers/adminlisting.controller.js';
 import {
   createListing, updateDraft, submitListing, getMyListings, deleteListing,
   updatelistingStatus, getListings, getCompareListings, getListingByID,
@@ -8,21 +9,21 @@ import {
 // CHECK THESE TWO LINES against your real middleware files:
 import { protect } from '../middleware/auth.middleware.js';
 import { authorize } from '../middleware/role.middleware.js';
-
+import {getMapListings} from '../controllers/map.controller.js'
 const router = express.Router();
 
 // Public (tenants): live listings only
 router.get('/', getListings);
 router.get('/compare', getCompareListings);
-
+router.get('/map', getMapListings);
 // Landlord
 router.get('/mine', protect, authorize('landlord'), getMyListings);
 router.post('/', protect, authorize('landlord'), createListing);
 
 // Admin (must stay ABOVE the /:id routes)
-router.get('/admin/queue', protect, authorize('admin'), getListingsByStatus);
+router.get('/admin/queue', protect, authorize('admin'), getAdminQueue);
 router.get('/admin/metrics', protect, authorize('admin'), getMetrics);
-router.patch('/admin/:id/review', protect, authorize('admin'), reviewListing);
+router.patch('/admin/:id/review', protect, authorize('admin'), reviewListingTogether);
 
 // Single listing
 router.get('/:id', getListingByID);

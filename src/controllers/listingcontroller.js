@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import Listing, { LISTING_STATUSES } from '../models/listing.js';
 import { notifyUser } from '../utils/notify.js';
+import {geocode} from '../utils/geocode.js';
 
 // ---------- helpers ----------
 const total = (items) => items.reduce((sum, i) => sum + i.amount_ngn, 0);
@@ -55,9 +56,13 @@ export const createListing = async (req, res) => {
       return res.status(400).json({ status: 'error', message: 'cost_items must include annual_rent' });
     }
     const status = req.body.status === 'draft' ? 'draft' : 'pending_moderation';
-    const listing = await Listing.create({
-      ...req.body,
-      status,
+    let location = req.body.location;
+if (!location?.lat && req.body.address_text) location = (await geocode(req.body.address_text)) ?? location;
+const listing = await Listing.create({
+  ...req.body,
+  location,
+  tenant_id: undefined,
+  status,
       ...(req.user?.id && { landlord: req.user.id }),
     });
     res.status(201).json({
