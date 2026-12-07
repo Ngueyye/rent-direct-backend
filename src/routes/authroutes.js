@@ -1,10 +1,10 @@
 import express from 'express';
-import { sendOtp, verifyOtp } from '../controllers/otpcontroller.js';
+import { sendOTP, verifyOTP } from '../controllers/otpcontroller.js';
 import { sendOtpLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
 
-router.post('/send-otp', sendOtpLimiter, sendOtp);
-router.post('/verify-otp', verifyOtp);
+router.post('/send-otp', sendOtpLimiter, sendOTP);
+router.post('/verify-otp', verifyOTP);
 
 export default router;
