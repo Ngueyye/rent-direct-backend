@@ -3,7 +3,7 @@ import {
   createListing, updateDraft, submitListing, getMyListings, deleteListing,
   updatelistingStatus, getListings, getCompareListings, getListingByID,
   getListingsByStatus, reviewListing, getMetrics,
-} from '../controllers/listingController.js';
+} from '../controllers/listingcontroller.js';
 
 // CHECK THESE TWO LINES against your real middleware files:
 import { protect } from '../middleware/auth.middleware.js';
