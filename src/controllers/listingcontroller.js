@@ -69,32 +69,15 @@ export const createListing = async (req, res) => {
       amenities,
       location,
       images,
+      walkthrough_video,
     } = req.body;
 
-    // Basic validation
     if (!title || !property_type || !neighbourhood_id || !address_text || !cost_items) {
       return res.status(400).json({
         status: 'error',
         message: 'title, property_type, neighbourhood_id, address_text and cost_items are required',
       });
     }
-
-    // Validate location (optional but recommended)
-    let locationData = undefined;
-    if (location?.lat && location?.lng) {
-      locationData = {
-        lat: Number(location.lat),
-        lng: Number(location.lng),
-      };
-    }
-
-    // Validate images
-    const imagesData = Array.isArray(images)
-      ? images.map((img) => ({
-          url: img.url,
-          public_id: img.public_id || undefined,
-        }))
-      : [];
 
     const listing = await Listing.create({
       title,
@@ -103,10 +86,14 @@ export const createListing = async (req, res) => {
       address_text,
       cost_items,
       amenities: amenities || {},
-      location: locationData,
-      images: imagesData,
+      location: location?.lat && location?.lng ? {
+        lat: Number(location.lat),
+        lng: Number(location.lng),
+      } : undefined,
+      images: Array.isArray(images) ? images : [],
+      walkthrough_video: walkthrough_video || undefined,
       landlord: req.user.id,
-      status: 'draft', // or 'pending_moderation' if you prefer
+      status: 'draft',
     });
 
     return res.status(201).json({
@@ -118,18 +105,11 @@ export const createListing = async (req, res) => {
         status: listing.status,
         location: listing.location,
         cover_image_url: listing.images?.[0]?.url || null,
+        walkthrough_video: listing.walkthrough_video || null,
       },
     });
   } catch (err) {
     console.error('createListing error:', err);
-
-    if (err.name === 'ValidationError') {
-      return res.status(400).json({
-        status: 'error',
-        message: err.message,
-      });
-    }
-
     return res.status(500).json({
       status: 'error',
       message: err.message || 'Server error while creating listing',
@@ -138,28 +118,22 @@ export const createListing = async (req, res) => {
 };
 
 
+
 // UPDATE LISTING
+
 export const updateListing = async (req, res) => {
   try {
     const { id } = req.params;
 
     if (!mongoose.isValidObjectId(id)) {
-      return res.status(404).json({
-        status: 'error',
-        message: 'Listing not found',
-      });
+      return res.status(404).json({ status: 'error', message: 'Listing not found' });
     }
 
     const listing = await Listing.findById(id);
-
     if (!listing) {
-      return res.status(404).json({
-        status: 'error',
-        message: 'Listing not found',
-      });
+      return res.status(404).json({ status: 'error', message: 'Listing not found' });
     }
 
-    // Only the owner or admin can update
     const isOwner = listing.landlord?.toString() === req.user.id;
     const isAdmin = req.user.role === 'admin';
 
@@ -170,7 +144,6 @@ export const updateListing = async (req, res) => {
       });
     }
 
-    // Fields that can be updated
     const {
       title,
       property_type,
@@ -180,7 +153,7 @@ export const updateListing = async (req, res) => {
       amenities,
       location,
       images,
-      status,
+      walkthrough_video,
     } = req.body;
 
     if (title !== undefined) listing.title = title;
@@ -190,7 +163,6 @@ export const updateListing = async (req, res) => {
     if (cost_items !== undefined) listing.cost_items = cost_items;
     if (amenities !== undefined) listing.amenities = amenities;
 
-    // Update location
     if (location?.lat && location?.lng) {
       listing.location = {
         lat: Number(location.lat),
@@ -198,17 +170,12 @@ export const updateListing = async (req, res) => {
       };
     }
 
-    // Update images (replace the whole array)
     if (Array.isArray(images)) {
-      listing.images = images.map((img) => ({
-        url: img.url,
-        public_id: img.public_id || undefined,
-      }));
+      listing.images = images;
     }
 
-    // Optional: allow status update only by admin or specific rules
-    if (status && isAdmin) {
-      listing.status = status;
+    if (walkthrough_video) {
+      listing.walkthrough_video = walkthrough_video;
     }
 
     await listing.save();
@@ -222,29 +189,17 @@ export const updateListing = async (req, res) => {
         status: listing.status,
         location: listing.location,
         cover_image_url: listing.images?.[0]?.url || null,
+        walkthrough_video: listing.walkthrough_video || null,
       },
     });
   } catch (err) {
     console.error('updateListing error:', err);
-
-    if (err.name === 'ValidationError') {
-      return res.status(400).json({
-        status: 'error',
-        message: err.message,
-      });
-    }
-
     return res.status(500).json({
       status: 'error',
       message: err.message || 'Server error while updating listing',
     });
   }
 };
-
-
-
-
-
 
 
 
@@ -487,6 +442,7 @@ export const getListings = async (req, res) => {
             ? { lat: l.location.lat, lng: l.location.lng }
             : null,
           cover_image_url: l.images?.[0]?.url || null,
+          walkthrough_video: l.walkthrough_video || null,
           ratings: rating,
         };
       }),
@@ -554,6 +510,7 @@ export const getListingByID = async (req, res) => {
         neighbourhood_id: listing.neighbourhood_id,
         address_text: privileged || viewingConfirmed ? listing.address_text : undefined,
         cost_items: listing.cost_items,
+        walkthrough_video: listing.walkthrough_video || null,
         total_move_in_cost_ngn: total(listing.cost_items),
         amenities: listing.amenities,
         location: listing.location,

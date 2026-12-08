@@ -2,8 +2,6 @@ import mongoose from 'mongoose';
 
 export const COST_TYPES = ['annual_rent', 'service_charge', 'caution_fee', 'legal_fee'];
 export const PROPERTY_TYPES = ['self_contain', 'mini_flat', '2_bed', '3_bed', 'duplex', 'terrace', 'shared'];
-// draft = landlord only | pending_moderation = admin queue | active = LIVE
-// booked = viewing/booking in progress | rented = LET | suspended = rejected/removed
 export const LISTING_STATUSES = ['draft', 'pending_moderation', 'active', 'booked', 'rented', 'suspended'];
 
 const costItemSchema = new mongoose.Schema({
@@ -29,7 +27,6 @@ const listingSchema = new mongoose.Schema({
     parking: { type: Boolean, default: false },
     security: { type: Boolean, default: false },
   },
-  // map pins
   location: {
     lat: { type: Number, min: -90, max: 90 },
     lng: { type: Number, min: -180, max: 180 },
@@ -37,8 +34,14 @@ const listingSchema = new mongoose.Schema({
   status: { type: String, enum: LISTING_STATUSES, default: 'pending_moderation' },
   landlord: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   tenant_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-  images: [{ url: String }],
-  
+  images: [{ url: String, public_id: String }],
+
+  // NEW: Walkthrough Video
+  walkthrough_video: {
+    url: String,
+    public_id: String,
+    duration_seconds: Number,
+  },
 }, { timestamps: true });
 
 export default mongoose.model('Listing', listingSchema);
