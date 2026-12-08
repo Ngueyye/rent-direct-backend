@@ -61,3 +61,48 @@ export const decideListing = async (req, res) => {
     bad(res, 500, err.message);
   }
 };
+
+
+// = GET MY KYC STATUS =
+export const getMyVerificationStatus = async (req, res) => {
+  try {
+    const Verification = mongoose.models.Verification || 
+                         (await import('../models/verification.model.js')).default;
+
+    const verification = await Verification.findOne({ landlord: req.user.id })
+      .sort({ createdAt: -1 }); // Get the latest one
+
+    if (!verification) {
+      return res.status(200).json({
+        status: 'success',
+        data: {
+          has_submitted: false,
+          verification_status: null,
+          message: 'No verification has been submitted yet',
+        },
+      });
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      data: {
+        has_submitted: true,
+        verification_id: verification._id,
+        verification_status: verification.status, // pending | approved | rejected
+        admin_note: verification.admin_note || null,
+        submitted_at: verification.createdAt,
+        reviewed_at: verification.reviewedAt || null,
+        documents: {
+          gov_id_url: verification.gov_id?.url || null,
+          ownership_proof_url: verification.ownership_proof?.url || null,
+        },
+      },
+    });
+  } catch (error) {
+    console.error('getMyVerificationStatus error:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: 'Server error while fetching verification status',
+    });
+  }
+};
