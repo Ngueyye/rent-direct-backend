@@ -1,51 +1,38 @@
-import nodemailer from "nodemailer";
-import crypto from "crypto";
-import jwt from "jsonwebtoken";
-import User from "../models/user.js"; 
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
+import User from '../models/user.js';
+import { sendOtpEmail } from '../utils/email.js';
 
-// Create transporter
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS, // App Password
-  },
-});
-
-// Generate 6-digit OTP
 function generateOTP() {
   return crypto.randomInt(100000, 999999).toString();
 }
 
-// SEND EMAIL OTP 
 export const sendOTP = async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : '';
 
     if (!email) {
       return res.status(400).json({
-        status: "error",
-        message: "Email is required",
+        status: 'error',
+        message: 'Email is required',
       });
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       return res.status(400).json({
-        status: "error",
-        message: "Please enter a valid email address",
+        status: 'error',
+        message: 'Please enter a valid email address',
       });
     }
 
     const otp = generateOTP();
-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
 
-    // Find or create user
-    let user = await User.findOne({ email: email.toLowerCase() });
-
+    let user = await User.findOne({ email });
     if (!user) {
       user = await User.create({
-        email: email.toLowerCase(),
+        email,
         otp,
         otpExpiry,
       });
@@ -55,75 +42,61 @@ export const sendOTP = async (req, res) => {
       await user.save();
     }
 
-    // Send email
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
-      to: email,
-      subject: "Your RentDirect Verification Code",
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto;">
-          <h2>RentDirect Verification</h2>
-          <p>Your verification code is:</p>
-          <h1 style="letter-spacing: 8px; color: #2563eb;">${otp}</h1>
-          <p>This code will expire in 10 minutes.</p>
-          <p>If you did not request this code, please ignore this email.</p>
-        </div>
-      `,
-    });
+    const delivery = await sendOtpEmail(email, otp);
 
     return res.status(200).json({
-      status: "success",
-      message: "Verification code sent to your email",
+      status: 'success',
+      message: 'Verification code sent to your email',
       data: {
-        email: email.toLowerCase(),
+        email,
+        provider: delivery.provider,
         expiresInSeconds: 600,
       },
     });
   } catch (error) {
-    console.error("sendOTP error:", error);
+    console.error('sendOTP error:', error);
     return res.status(500).json({
-      status: "error",
-      message: "Failed to send verification email",
+      status: 'error',
+      message: 'Failed to send verification email',
     });
   }
 };
 
-// VERIFY EMAIL OTP
 export const verifyOTP = async (req, res) => {
   try {
-    const { email, code, name, role } = req.body;
+    const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : '';
+    const code = req.body?.code ? String(req.body.code).trim() : '';
+    const { name, role } = req.body || {};
 
     if (!email || !code) {
       return res.status(400).json({
-        status: "error",
-        message: "Email and code are required",
+        status: 'error',
+        message: 'Email and code are required',
       });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
-
+    const user = await User.findOne({ email });
     if (!user) {
       return res.status(404).json({
-        status: "error",
-        message: "User not found. Please request a new code.",
+        status: 'error',
+        message: 'User not found. Please request a new code.',
       });
     }
 
     if (!user.otp || user.otp !== code) {
       return res.status(400).json({
-        status: "error",
-        message: "Invalid verification code",
+        status: 'error',
+        message: 'Invalid verification code',
       });
     }
 
     if (user.otpExpiry < new Date()) {
       return res.status(400).json({
-        status: "error",
-        message: "Verification code has expired. Please request a new one.",
+        status: 'error',
+        message: 'Verification code has expired. Please request a new one.',
       });
     }
 
-    // Mark as verified
     user.isVerified = true;
     user.otp = undefined;
     user.otpExpiry = undefined;
@@ -133,16 +106,15 @@ export const verifyOTP = async (req, res) => {
 
     await user.save();
 
-    // Generate JWT
     const token = jwt.sign(
       { userId: user._id, role: user.role },
       process.env.JWT_SECRET,
-      { expiresIn: "7d" }
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
     );
 
     return res.status(200).json({
-      status: "success",
-      message: "Email verified successfully",
+      status: 'success',
+      message: 'Email verified successfully',
       data: {
         token,
         user: {
@@ -155,10 +127,10 @@ export const verifyOTP = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("verifyOTP error:", error);
+    console.error('verifyOTP error:', error);
     return res.status(500).json({
-      status: "error",
-      message: "Server error while verifying OTP",
+      status: 'error',
+      message: 'Server error while verifying OTP',
     });
   }
 };
