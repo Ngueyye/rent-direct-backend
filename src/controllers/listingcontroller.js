@@ -4,8 +4,15 @@ import { notifyUser } from '../utils/notify.js';
 import {geocode} from '../utils/geocode.js';
 
 // ---------- helpers ----------
-const total = (items) => items.reduce((sum, i) => sum + i.amount_ngn, 0);
-const rentOf = (items) => items.find((i) => i.type === 'annual_rent')?.amount_ngn ?? 0;
+// const total = (items) => items.reduce((sum, i) => sum + i.amount_ngn, 0);
+// const rentOf = (items) => items.find((i) => i.type === 'annual_rent')?.amount_ngn ?? 0;
+
+const total = (items = []) => items.reduce((sum, i) => sum + (i.amount_ngn || 0), 0);
+
+const rentOf = (items = []) => {
+  const rent = items.find((i) => i.type === 'annual_rent');
+  return rent ? rent.amount_ngn : 0;
+};
 
 // CHECK: these must match the values in your user model
 const VERIFIED = 'verified';
@@ -49,38 +56,198 @@ const EDITABLE_FIELDS = [
 
 // Create listing. Draft if {status:"draft"}, otherwise goes to the admin queue.
 // It can NEVER be created as active.
+// CREATE LISTING 
+
 export const createListing = async (req, res) => {
   try {
-    const items = req.body.cost_items;
-    if (!Array.isArray(items) || !items.some((i) => i.type === 'annual_rent')) {
-      return res.status(400).json({ status: 'error', message: 'cost_items must include annual_rent' });
+    const {
+      title,
+      property_type,
+      neighbourhood_id,
+      address_text,
+      cost_items,
+      amenities,
+      location,
+      images,
+    } = req.body;
+
+    // Basic validation
+    if (!title || !property_type || !neighbourhood_id || !address_text || !cost_items) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'title, property_type, neighbourhood_id, address_text and cost_items are required',
+      });
     }
-    const status = req.body.status === 'draft' ? 'draft' : 'pending_moderation';
-    let location = req.body.location;
-if (!location?.lat && req.body.address_text) location = (await geocode(req.body.address_text)) ?? location;
-const listing = await Listing.create({
-  ...req.body,
-  location,
-  tenant_id: undefined,
-  status,
-      ...(req.user?.id && { landlord: req.user.id }),
+
+    // Validate location (optional but recommended)
+    let locationData = undefined;
+    if (location?.lat && location?.lng) {
+      locationData = {
+        lat: Number(location.lat),
+        lng: Number(location.lng),
+      };
+    }
+
+    // Validate images
+    const imagesData = Array.isArray(images)
+      ? images.map((img) => ({
+          url: img.url,
+          public_id: img.public_id || undefined,
+        }))
+      : [];
+
+    const listing = await Listing.create({
+      title,
+      property_type,
+      neighbourhood_id,
+      address_text,
+      cost_items,
+      amenities: amenities || {},
+      location: locationData,
+      images: imagesData,
+      landlord: req.user.id,
+      status: 'draft', // or 'pending_moderation' if you prefer
     });
-    res.status(201).json({
+
+    return res.status(201).json({
       status: 'success',
+      message: 'Listing created successfully',
       data: {
         listing_id: listing._id,
+        title: listing.title,
         status: listing.status,
-        total_move_in_cost_ngn: total(listing.cost_items),
-        created_at: listing.createdAt,
+        location: listing.location,
+        cover_image_url: listing.images?.[0]?.url || null,
       },
     });
   } catch (err) {
+    console.error('createListing error:', err);
+
     if (err.name === 'ValidationError') {
-      return res.status(400).json({ status: 'error', message: err.message });
+      return res.status(400).json({
+        status: 'error',
+        message: err.message,
+      });
     }
-    res.status(500).json({ status: 'error', message: err.message });
+
+    return res.status(500).json({
+      status: 'error',
+      message: err.message || 'Server error while creating listing',
+    });
   }
 };
+
+
+// UPDATE LISTING
+export const updateListing = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Listing not found',
+      });
+    }
+
+    const listing = await Listing.findById(id);
+
+    if (!listing) {
+      return res.status(404).json({
+        status: 'error',
+        message: 'Listing not found',
+      });
+    }
+
+    // Only the owner or admin can update
+    const isOwner = listing.landlord?.toString() === req.user.id;
+    const isAdmin = req.user.role === 'admin';
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({
+        status: 'error',
+        message: 'You are not allowed to update this listing',
+      });
+    }
+
+    // Fields that can be updated
+    const {
+      title,
+      property_type,
+      neighbourhood_id,
+      address_text,
+      cost_items,
+      amenities,
+      location,
+      images,
+      status,
+    } = req.body;
+
+    if (title !== undefined) listing.title = title;
+    if (property_type !== undefined) listing.property_type = property_type;
+    if (neighbourhood_id !== undefined) listing.neighbourhood_id = neighbourhood_id;
+    if (address_text !== undefined) listing.address_text = address_text;
+    if (cost_items !== undefined) listing.cost_items = cost_items;
+    if (amenities !== undefined) listing.amenities = amenities;
+
+    // Update location
+    if (location?.lat && location?.lng) {
+      listing.location = {
+        lat: Number(location.lat),
+        lng: Number(location.lng),
+      };
+    }
+
+    // Update images (replace the whole array)
+    if (Array.isArray(images)) {
+      listing.images = images.map((img) => ({
+        url: img.url,
+        public_id: img.public_id || undefined,
+      }));
+    }
+
+    // Optional: allow status update only by admin or specific rules
+    if (status && isAdmin) {
+      listing.status = status;
+    }
+
+    await listing.save();
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Listing updated successfully',
+      data: {
+        listing_id: listing._id,
+        title: listing.title,
+        status: listing.status,
+        location: listing.location,
+        cover_image_url: listing.images?.[0]?.url || null,
+      },
+    });
+  } catch (err) {
+    console.error('updateListing error:', err);
+
+    if (err.name === 'ValidationError') {
+      return res.status(400).json({
+        status: 'error',
+        message: err.message,
+      });
+    }
+
+    return res.status(500).json({
+      status: 'error',
+      message: err.message || 'Server error while updating listing',
+    });
+  }
+};
+
+
+
+
+
+
+
+
 
 // Edit a draft (own drafts only)
 export const updateDraft = async (req, res) => {
@@ -229,50 +396,109 @@ export const updateListingStatus = updatelistingStatus;
 
 // ---------- TENANT (public) ----------
 
-// Search: ONLY active (admin-approved) listings. Includes location for map pins.
+
+// Search: ONLY active (admin-approved) listings. Includes location + cover image + ratings
 export const getListings = async (req, res) => {
   try {
     const { neighbourhood_id, property_type, max_rent, max_total, has_prepaid_meter, has_water, has_security } = req.query;
+
     const page = Math.max(parseInt(req.query.page) || 1, 1);
     const perPage = 20;
 
     const filter = { status: 'active' };
+
     if (neighbourhood_id) filter.neighbourhood_id = neighbourhood_id;
     if (property_type) filter.property_type = property_type;
+
     if (max_rent) {
       filter.cost_items = { $elemMatch: { type: 'annual_rent', amount_ngn: { $lte: Number(max_rent) } } };
     }
+
     if (max_total) {
       filter.$expr = { $lte: [{ $sum: '$cost_items.amount_ngn' }, Number(max_total)] };
     }
+
     if (has_prepaid_meter === 'true') filter['amenities.prepaid_meter'] = true;
     if (has_water === 'true') filter['amenities.water'] = true;
     if (has_security === 'true') filter['amenities.security'] = true;
 
     const [listings, totalResults] = await Promise.all([
-      Listing.find(filter).sort({ createdAt: -1 }).skip((page - 1) * perPage).limit(perPage),
+      Listing.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * perPage)
+        .limit(perPage)
+        .lean(),
       Listing.countDocuments(filter),
     ]);
+
+    // Get average ratings for these listings
+    const listingIds = listings.map((l) => l._id);
+
+    const Review = mongoose.models.Review || mongoose.model('Review');
+    let ratingsMap = {};
+
+    if (listingIds.length > 0) {
+      const ratings = await Review.aggregate([
+        { $match: { listing: { $in: listingIds }, moderation_status: 'approved' } },
+        {
+          $group: {
+            _id: '$listing',
+            overall: { $avg: '$overall_score' },
+            property_condition: { $avg: '$ratings.property_condition' },
+            landlord_responsiveness: { $avg: '$ratings.landlord_responsiveness' },
+            water_supply: { $avg: '$ratings.water_supply' },
+            power_supply: { $avg: '$ratings.power_supply' },
+            security: { $avg: '$ratings.security' },
+            flood_safety: { $avg: '$ratings.flood_safety' },
+            total_reviews: { $sum: 1 },
+          },
+        },
+      ]);
+
+      ratings.forEach((r) => {
+        ratingsMap[r._id.toString()] = {
+          overall: r.overall ? Number(r.overall.toFixed(1)) : null,
+          property_condition: r.property_condition ? Number(r.property_condition.toFixed(1)) : null,
+          landlord_responsiveness: r.landlord_responsiveness ? Number(r.landlord_responsiveness.toFixed(1)) : null,
+          water_supply: r.water_supply ? Number(r.water_supply.toFixed(1)) : null,
+          power_supply: r.power_supply ? Number(r.power_supply.toFixed(1)) : null,
+          security: r.security ? Number(r.security.toFixed(1)) : null,
+          flood_safety: r.flood_safety ? Number(r.flood_safety.toFixed(1)) : null,
+          total_reviews: r.total_reviews,
+        };
+      });
+    }
 
     res.status(200).json({
       status: 'success',
       meta: { page, per_page: perPage, total_results: totalResults },
-      data: listings.map((l) => ({
-        listing_id: l._id,
-        title: l.title,
-        property_type: l.property_type,
-        neighbourhood_id: l.neighbourhood_id,
-        annual_rent_ngn: rentOf(l.cost_items),
-        total_move_in_cost_ngn: total(l.cost_items),
-        amenities: l.amenities,
-        location: l.location,
-        cover_image_url: l.images?.[0]?.url ?? null,
-      })),
+      data: listings.map((l) => {
+        const rating = ratingsMap[l._id.toString()] || null;
+
+        return {
+          listing_id: l._id,
+          title: l.title,
+          property_type: l.property_type,
+          neighbourhood_id: l.neighbourhood_id,
+          annual_rent_ngn: rentOf(l.cost_items),
+          total_move_in_cost_ngn: total(l.cost_items),
+          amenities: l.amenities,
+          location: l.location?.lat && l.location?.lng
+            ? { lat: l.location.lat, lng: l.location.lng }
+            : null,
+          cover_image_url: l.images?.[0]?.url || null,
+          ratings: rating,
+        };
+      }),
     });
   } catch (err) {
+    console.error('getListings error:', err);
     res.status(500).json({ status: 'error', message: err.message });
   }
 };
+
+
+
 
 // Compare: GET /listings/compare?ids=id1,id2,id3 (2 to 4 active listings)
 export const getCompareListings = async (req, res) => {
