@@ -1,7 +1,7 @@
 import express from 'express';
 import { getAdminQueue, reviewListingTogether } from '../controllers/adminlisting.controller.js';
 import {
-  createListing, updateDraft, submitListing, getMyListings, deleteListing,
+  createListing, updateDraft, updateListing, submitListing, getMyListings, deleteListing,
   updatelistingStatus, getListings, getCompareListings, getListingByID,
   getListingsByStatus, reviewListing, getMetrics,
 } from '../controllers/listingcontroller.js';
@@ -17,9 +17,11 @@ const router = express.Router();
 router.get('/', getListings);
 router.get('/compare', getCompareListings);
 router.get('/map', getMapListings);
+
 // Landlord
-router.get('/mine', protect, authorize('landlord'), getMyListings);
 router.post('/', protect, authorize('landlord'), createListing);
+router.get('/mine', protect, authorize('landlord'), getMyListings);
+router.patch('/:id', protect, updateListing);
 
 // Admin (must stay ABOVE the /:id routes)
 router.get('/admin/queue', requireAdminKey, getAdminQueue);
@@ -32,5 +34,6 @@ router.patch('/:id', protect, authorize('landlord'), updateDraft);
 router.patch('/:id/submit', protect, authorize('landlord'), submitListing);
 router.patch('/:id/status', protect, authorize('landlord', 'admin'), updatelistingStatus);
 router.delete('/:id', protect, authorize('landlord', 'admin'), deleteListing);
+
 
 export default router;

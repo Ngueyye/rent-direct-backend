@@ -3,14 +3,10 @@ import { ROLES, ROLES_VALUES } from '../utils/constants.js';
 
 const userSchema = new mongoose.Schema(
   {
-    name: {
-      type: String,
-      trim: true,
-    },
     email: {
       type: String,
+      required: true,
       unique: true,
-      sparse: true,
       lowercase: true,
       trim: true,
     },
@@ -18,6 +14,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       unique: true,
       sparse: true,
+      trim: true,
+    },
+    name: {
+      type: String,
       trim: true,
     },
     role: {
@@ -28,6 +28,12 @@ const userSchema = new mongoose.Schema(
     isVerified: {
       type: Boolean,
       default: false,
+    },
+    otp: {
+      type: String,
+    },
+    otpExpiry: {
+      type: Date,
     },
   },
   { timestamps: true }
