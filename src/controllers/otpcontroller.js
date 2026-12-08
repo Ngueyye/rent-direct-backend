@@ -1,136 +1,152 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import Otp from '../models/otp.js';
 import User from '../models/user.js';
 import { sendOtpEmail } from '../utils/email.js';
 
-function generateOTP() {
-  return crypto.randomInt(100000, 999999).toString();
-}
+const OTP_EXPIRY_MINUTES = 10;
+const MAX_OTP_ATTEMPTS = 5;
+
+const generateOtpCode = () => String(crypto.randomInt(100000, 1000000));
+
+const hashOtp = (otp) =>
+  crypto.createHash('sha256').update(String(otp)).digest('hex');
+
+const signToken = (userId) =>
+  jwt.sign({ id: userId }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  });
 
 export const sendOTP = async (req, res) => {
   try {
-    const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : '';
+    const { email } = req.body;
 
-    if (!email) {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email).trim())) {
       return res.status(400).json({
-        status: 'error',
-        message: 'Email is required',
+        status: 'fail',
+        message: 'Please provide a valid email address.',
       });
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({
-        status: 'error',
-        message: 'Please enter a valid email address',
-      });
-    }
+    const cleanEmail = String(email).trim().toLowerCase();
+    const otpCode = generateOtpCode();
+    const otpHash = hashOtp(otpCode);
+    const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
 
-    const otp = generateOTP();
-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
+    // Invalidate any previous unused OTPs for this email
+    await Otp.updateMany(
+      { email: cleanEmail, used: false },
+      { $set: { used: true } }
+    );
 
-    let user = await User.findOne({ email });
-    if (!user) {
-      user = await User.create({
-        email,
-        otp,
-        otpExpiry,
-      });
-    } else {
-      user.otp = otp;
-      user.otpExpiry = otpExpiry;
-      await user.save();
-    }
+    await Otp.create({
+      email: cleanEmail,
+      otpHash,
+      expiresAt,
+      attempts: 0,
+      used: false,
+    });
 
-    const delivery = await sendOtpEmail(email, otp);
+    const delivery = await sendOtpEmail(cleanEmail, otpCode);
 
     return res.status(200).json({
       status: 'success',
-      message: 'Verification code sent to your email',
-      data: {
-        email,
-        provider: delivery.provider,
-        expiresInSeconds: 600,
-      },
+      message: delivery.delivered
+        ? 'Verification code sent to your email.'
+        : 'Verification code generated (console mode).',
+      provider: delivery.provider,
+      expiresInMinutes: OTP_EXPIRY_MINUTES,
     });
   } catch (error) {
     console.error('sendOTP error:', error);
     return res.status(500).json({
       status: 'error',
-      message: 'Failed to send verification email',
+      message: error.message || 'Failed to send verification code.',
     });
   }
 };
 
 export const verifyOTP = async (req, res) => {
   try {
-    const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : '';
-    const code = req.body?.code ? String(req.body.code).trim() : '';
-    const { name, role } = req.body || {};
+    const { email, code } = req.body;
 
     if (!email || !code) {
       return res.status(400).json({
-        status: 'error',
-        message: 'Email and code are required',
+        status: 'fail',
+        message: 'Email and verification code are required.',
       });
     }
 
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(404).json({
-        status: 'error',
-        message: 'User not found. Please request a new code.',
-      });
-    }
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanCode = String(code).trim();
 
-    if (!user.otp || user.otp !== code) {
+    const otpRecord = await Otp.findOne({
+      email: cleanEmail,
+      used: false,
+    }).sort({ createdAt: -1 });
+
+    if (!otpRecord) {
       return res.status(400).json({
-        status: 'error',
-        message: 'Invalid verification code',
+        status: 'fail',
+        message: 'No active verification code found. Please request a new one.',
       });
     }
 
-    if (user.otpExpiry < new Date()) {
+    if (otpRecord.expiresAt < new Date()) {
+      otpRecord.used = true;
+      await otpRecord.save();
       return res.status(400).json({
-        status: 'error',
+        status: 'fail',
         message: 'Verification code has expired. Please request a new one.',
       });
     }
 
-    user.isVerified = true;
-    user.otp = undefined;
-    user.otpExpiry = undefined;
+    if (otpRecord.attempts >= MAX_OTP_ATTEMPTS) {
+      otpRecord.used = true;
+      await otpRecord.save();
+      return res.status(429).json({
+        status: 'fail',
+        message: 'Too many invalid attempts. Please request a new code.',
+      });
+    }
 
-    if (name) user.name = name;
-    if (role) user.role = role;
+    const incomingHash = hashOtp(cleanCode);
+    if (incomingHash !== otpRecord.otpHash) {
+      otpRecord.attempts += 1;
+      await otpRecord.save();
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Invalid verification code.',
+      });
+    }
 
-    await user.save();
+    otpRecord.used = true;
+    await otpRecord.save();
 
-    const token = jwt.sign(
-      { userId: user._id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    const user = await User.findOneAndUpdate(
+      { email: cleanEmail },
+      {
+        $set: { isEmailVerified: true },
+        $setOnInsert: { email: cleanEmail },
+      },
+      { new: true, upsert: true, runValidators: false }
     );
+
+    const token = signToken(user._id);
 
     return res.status(200).json({
       status: 'success',
-      message: 'Email verified successfully',
+      message: 'Email verified successfully.',
+      token,
       data: {
-        token,
-        user: {
-          _id: user._id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-          isVerified: user.isVerified,
-        },
+        user,
       },
     });
   } catch (error) {
     console.error('verifyOTP error:', error);
     return res.status(500).json({
       status: 'error',
-      message: 'Server error while verifying OTP',
+      message: 'Failed to verify code.',
     });
   }
 };
