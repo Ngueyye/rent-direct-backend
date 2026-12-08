@@ -7,5 +7,5 @@ import { protect } from '../middleware/auth.middleware.js';
 
 const router = Router();
 router.post('/verifications', kycUpload, submitVerification);
-router.get('/landlords/verifications/me', protect,  getMyVerificationStatus);
+router.get('/verifications/me', protect,  getMyVerificationStatus);
 export default router;
