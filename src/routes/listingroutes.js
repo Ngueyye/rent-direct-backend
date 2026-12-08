@@ -9,6 +9,7 @@ import {
 // CHECK THESE TWO LINES against your real middleware files:
 import { protect } from '../middleware/auth.middleware.js';
 import { authorize } from '../middleware/role.middleware.js';
+import { requireAdminKey } from '../middleware/adminkey.js';
 import {getMapListings} from '../controllers/map.controller.js'
 const router = express.Router();
 
@@ -21,9 +22,9 @@ router.get('/mine', protect, authorize('landlord'), getMyListings);
 router.post('/', protect, authorize('landlord'), createListing);
 
 // Admin (must stay ABOVE the /:id routes)
-router.get('/admin/queue', protect, authorize('admin'), getAdminQueue);
-router.get('/admin/metrics', protect, authorize('admin'), getMetrics);
-router.patch('/admin/:id/review', protect, authorize('admin'), reviewListingTogether);
+router.get('/admin/queue', requireAdminKey, getAdminQueue);
+router.get('/admin/metrics', requireAdminKey, getMetrics);
+router.patch('/admin/:id/review', requireAdminKey, reviewListingTogether);
 
 // Single listing
 router.get('/:id', getListingByID);

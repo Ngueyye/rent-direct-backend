@@ -38,6 +38,7 @@ const listingSchema = new mongoose.Schema({
   landlord: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   tenant_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   images: [{ url: String }],
+  
 }, { timestamps: true });
 
 export default mongoose.model('Listing', listingSchema);
