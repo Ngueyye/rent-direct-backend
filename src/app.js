@@ -8,7 +8,7 @@ import landlordRoutes from "./routes/landlordRoutes.js";
 import listingRoutes from "./routes/listingroutes.js";
 import viewingRoutes from "./routes/viewingRoutes.js";
 import authRoutes from "./routes/authroutes.js";
-import userRoutes from "./routes/userRoutes.js";
+import userRoutes from "./routes/userroutes.js";
 import messageRoutes from "./routes/messageroutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
 import reviewRoutes from "./routes/review.routes.js";
