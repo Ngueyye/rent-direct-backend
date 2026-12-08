@@ -1,7 +1,7 @@
 import nodemailer from "nodemailer";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import User from "../models/User.js"; // adjust path if needed
+import User from "../models/User.js"; 
 
 // Create transporter
 const transporter = nodemailer.createTransport({
