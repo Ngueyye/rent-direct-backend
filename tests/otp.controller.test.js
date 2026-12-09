@@ -1,6 +1,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import Otp from '../src/models/otp.js';
 import User from '../src/models/user.js';
 import { sendOTP, verifyOTP } from '../src/controllers/otpcontroller.js';
@@ -88,7 +89,7 @@ describe('OTP Controller - sendOTP & verifyOTP', () => {
     assert.equal(createdDoc.otpHash.length, 64);
   });
 
-  it('verifyOTP creates a new landlord with name and returns JWT token', async () => {
+  it('verifyOTP creates a new landlord with name and embeds role in JWT token', async () => {
     const rawCode = '845893';
     let savedOtp = false;
     let capturedUpdate = null;
@@ -132,6 +133,10 @@ describe('OTP Controller - sendOTP & verifyOTP', () => {
     assert.equal(res.statusCode, 200);
     assert.equal(savedOtp, true);
     assert.ok(res.body.token);
+
+    const decoded = jwt.verify(res.body.token, process.env.JWT_SECRET);
+    assert.equal(decoded.id, '6b17ea1fa5fa63709393a5ff');
+    assert.equal(decoded.role, 'landlord');
     assert.equal(capturedUpdate.update.$set.name, 'Jido Jr');
     assert.equal(capturedUpdate.update.$set.isVerified, true);
     assert.equal(capturedUpdate.update.$setOnInsert.role, 'landlord');
@@ -176,8 +181,10 @@ describe('OTP Controller - sendOTP & verifyOTP', () => {
 
     await verifyOTP(req, res);
 
+    const decoded = jwt.verify(res.body.token, process.env.JWT_SECRET);
     assert.equal(res.statusCode, 200);
     assert.equal(insertedRole, 'tenant');
+    assert.equal(decoded.role, 'tenant');
   });
 
   it('verifyOTP increments attempts and returns 400 on wrong code', async () => {

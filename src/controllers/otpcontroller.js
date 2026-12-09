@@ -12,10 +12,17 @@ const generateOtpCode = () => String(crypto.randomInt(100000, 1000000));
 const hashOtp = (otp) =>
   crypto.createHash('sha256').update(String(otp)).digest('hex');
 
-const signToken = (userId) =>
-  jwt.sign({ id: userId }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  });
+const signToken = (user) =>
+  jwt.sign(
+    {
+      id: user._id,
+      role: user.role,
+    },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: process.env.JWT_EXPIRES_IN || '7d',
+    }
+  );
 
 export const sendOTP = async (req, res) => {
   try {
@@ -144,7 +151,7 @@ export const verifyOTP = async (req, res) => {
       { returnDocument: 'after', upsert: true, runValidators: false }
     );
 
-    const token = signToken(user._id);
+    const token = signToken(user);
 
     return res.status(200).json({
       status: 'success',
