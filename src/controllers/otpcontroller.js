@@ -68,7 +68,7 @@ export const sendOTP = async (req, res) => {
 
 export const verifyOTP = async (req, res) => {
   try {
-    const { email, code } = req.body;
+    const { email, code, name, fullName, role } = req.body;
 
     if (!email || !code) {
       return res.status(400).json({
@@ -79,6 +79,10 @@ export const verifyOTP = async (req, res) => {
 
     const cleanEmail = String(email).trim().toLowerCase();
     const cleanCode = String(code).trim();
+    const cleanName = String(name || fullName || '').trim();
+    const requestedRole = String(role || '').trim().toLowerCase();
+    const allowedRoles = ['tenant', 'landlord'];
+    const safeRole = allowedRoles.includes(requestedRole) ? requestedRole : 'tenant';
 
     const otpRecord = await Otp.findOne({
       email: cleanEmail,
@@ -123,13 +127,21 @@ export const verifyOTP = async (req, res) => {
     otpRecord.used = true;
     await otpRecord.save();
 
+    const setFields = { isVerified: true };
+    if (cleanName) {
+      setFields.name = cleanName;
+    }
+
     const user = await User.findOneAndUpdate(
       { email: cleanEmail },
       {
-        $set: { isEmailVerified: true },
-        $setOnInsert: { email: cleanEmail },
+        $set: setFields,
+        $setOnInsert: {
+          email: cleanEmail,
+          role: safeRole,
+        },
       },
-      { new: true, upsert: true, runValidators: false }
+      { returnDocument: 'after', upsert: true, runValidators: false }
     );
 
     const token = signToken(user._id);
